@@ -15,7 +15,7 @@ export const api = defineWorker({
     logs: { enabled: true, invocationLogs: true },
   },
   env: {
-    API_URL: bindings.text('https://rfd-api.medea.systems'),
+    VITE_PUBLIC_API_URL: bindings.text('https://rfd-api.medea.systems'),
   },
 });
 
