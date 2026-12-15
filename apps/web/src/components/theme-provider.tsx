@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useSyncExternalStore } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import { ScriptOnce } from '@tanstack/react-router';
 
 type Theme = 'dark' | 'light' | 'system';
@@ -59,6 +59,12 @@ export function ThemeProvider({ children, defaultTheme = 'system', storageKey = 
     () => readTheme(storageKey, defaultTheme),
     () => defaultTheme,
   );
+
+  // the inline script sets the class pre-hydration, but React can wipe <html>'s
+  // attributes when it (re)renders the document shell — so re-assert it here.
+  useLayoutEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
 
   useEffect(() => {
     if (theme !== 'system') return;
