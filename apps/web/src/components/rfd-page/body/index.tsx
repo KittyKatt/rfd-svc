@@ -3,6 +3,7 @@ import { AdocAnchor } from './anchor';
 import { AdocFootnote, FootnotesProvider, RfdFootnotes } from './footnotes';
 import { AdocSection } from './section';
 import { AdocTable } from './table';
+import { cn } from '#/lib/utils';
 
 export type RfdBodyProps = {
   doc: DocumentBlock;
@@ -24,7 +25,12 @@ const FIRST_CHILD_FLUSH = [
 const Body = ({ document }: { document: DocumentBlock }) => (
   <FootnotesProvider footnotes={document.footnotes}>
     <div
-      className={`prose prose-zinc dark:prose-invert max-w-full ${FIRST_CHILD_FLUSH}`}
+      className={cn(
+        'prose prose-zinc dark:prose-invert max-w-full',
+        FIRST_CHILD_FLUSH,
+        'prose-inline-code:bg-muted prose-inline-code:rounded prose-inline-code:px-1 prose-inline-code:py-0.5 prose-inline-code:before:content-none prose-inline-code:after:content-none prose-inline-code:text-muted-foreground',
+        '',
+      )}
       id="content"
     >
       <Content blocks={document.blocks} />

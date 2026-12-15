@@ -152,3 +152,9 @@
     scroll-margin-top: 4rem;
   }
 }
+
+@custom-variant prose-inline-code {
+  &.prose :where(:not(pre) > code):not(:where([class~='not-prose'] *)) {
+    @slot;
+  }
+}
