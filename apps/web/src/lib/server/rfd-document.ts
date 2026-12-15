@@ -1,7 +1,10 @@
 import asciidoctor from '@asciidoctor/core';
 import { prepareDocument } from '@oxide/react-asciidoc';
+import { parseRev, type RfdWithRaw, type RfdWithoutContent } from '@medea/rfd-types';
 import { createServerFn } from '@tanstack/react-start';
 import { fetchRfd } from '#/lib/queries/rfds';
+import { rewriteImages } from '#/lib/server/images';
+import { sanitiseDocument } from '#/lib/server/sanitise';
 
 // asciidoctor.js is ~1.7 MB of transpiled ruby. it must only ever be imported
 // from server function handlers so the client bundle never sees it.
@@ -29,12 +32,27 @@ function deOpal(value: unknown): unknown {
 }
 
 export const getRfdDocument = createServerFn({ method: 'GET' })
-  .validator((num: number) => num)
-  .handler(async ({ data: num }) => {
-    const rfd = await fetchRfd(num);
+  // server function input comes from the client: `rev` ends up in an API path, so it must be
+  // one of the forms the API takes.
+  .validator(({ num, rev }: { num: number; rev?: string }) => {
+    if (!Number.isInteger(num) || num < 0) throw new Error('Invalid RFD number');
+    return { num, rev, revValid: rev === undefined || parseRev(rev) !== null };
+  })
+  .handler(async ({ data: { num, rev, revValid } }) => {
+    if (!revValid) return null;
+    const rfd = await fetchRfd(num, rev);
     if (rfd === null) return null;
-    const doc = deOpal(prepareDocument(ad.load(rfd.content ?? '', { safe: 'safe', backend: 'html5' }))) as ReturnType<
-      typeof prepareDocument
-    >;
-    return { rfd, doc };
+    // RFDs are untrusted, so the document is sanitised before it's rendered (see sanitise.ts).
+    // `secure` also stops asciidoctor reading includes or files itself: the processor resolves includes.
+    const loaded = ad.load(rfd.content ?? '', { safe: 'secure', backend: 'html5' });
+    const prepared = deOpal(prepareDocument(loaded)) as ReturnType<typeof prepareDocument>;
+    // relative images resolve to this exact revision's files, so they match its text.
+    const imagesdir = loaded.getAttribute('imagesdir') as string | undefined;
+    const withImages = rfd.rev ? rewriteImages(prepared, `/rfd/${num}/@${rfd.rev}`, imagesdir || undefined) : prepared;
+    // rewritten first, so the sanitiser sees (and checks) the final image URLs.
+    const doc = sanitiseDocument(withImages);
+    // the raw source isn't rendered, and it's unsanitised: keep it out of the hydration payload.
+    const meta: RfdWithoutContent = { ...rfd };
+    delete (meta as RfdWithRaw).content;
+    return { rfd: meta, doc };
   });

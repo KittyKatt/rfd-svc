@@ -24,8 +24,14 @@ export type RfdWithRaw = {
   labels?: string[];
   /** The RFD's raw content, if known. */
   content?: string;
-  /** The RFD's blob SHA, if known. */
+  /** The revision's blob SHA, if known. */
   sha?: string;
+  /** The revision's short id, for URLs: the first `REV_LENGTH` characters of `sha`. */
+  rev?: string;
+  /** Where the revision was last seen: `main` (published) or `pr/<number>` (a preview). */
+  ref: string;
+  /** Whether the revision is on the default branch, i.e. merged. */
+  published: boolean;
   /** The RFD's commit SHA, if known. */
   commit?: string;
   /** The RFD's commit timestamp, if known. */
@@ -36,6 +42,50 @@ export type RfdWithRaw = {
 
 /** An RFD revision, without its raw content. */
 export type RfdWithoutContent = Omit<RfdWithRaw, 'content'>;
+
+/** One of an RFD's revisions, as the revision switcher lists them. */
+export type RfdRevisionSummary = {
+  /** The revision's short id, for URLs. */
+  rev: string;
+  sha: string;
+  ref: string;
+  published: boolean;
+  /** The pull request the revision is a preview from, if it's not published. */
+  pr?: number;
+  title?: string;
+  state?: string;
+  commit: string;
+  committedAt?: string;
+};
+
+/** How many characters of a revision's sha its URLs use. */
+export const REV_LENGTH = 12;
+
+export const revOf = (sha: string) => sha.slice(0, REV_LENGTH);
+
+/** The ref published revisions are stored under: the default branch. */
+export const PUBLISHED_REF = 'main';
+
+/** `pr/<number>` → the number, or undefined for any other ref. */
+export const prOfRef = (ref: string) => {
+  const match = /^pr\/(\d+)$/.exec(ref);
+  return match ? Number(match[1]) : undefined;
+};
+
+/**
+ * What a revision in a URL (`/rfd/42/@<rev>`) names: the newest published revision
+ * (`main`), the newest preview from a pull request (`pr-12`), or a revision by a prefix
+ * of its sha (7 to 40 hex characters; `REV_LENGTH` is what links use).
+ */
+export type RevSpec = { kind: 'published' } | { kind: 'pr'; pr: number } | { kind: 'sha'; prefix: string };
+
+export const parseRev = (rev: string): RevSpec | null => {
+  if (rev === 'main') return { kind: 'published' };
+  const pr = /^pr-([1-9]\d{0,9})$/.exec(rev);
+  if (pr) return { kind: 'pr', pr: Number(pr[1]) };
+  if (/^[0-9a-f]{7,40}$/.test(rev)) return { kind: 'sha', prefix: rev };
+  return null;
+};
 
 /** What the RFD list can be sorted by. */
 export const RFD_SORTS = ['number', 'updated', 'title', 'author'] as const;
@@ -78,4 +128,59 @@ export const normaliseFilters = (filters: RfdFilters, change: Partial<RfdFilters
   if (sort !== 'number') out.sort = sort;
   if (next.dir && next.dir !== DEFAULT_DIR[sort]) out.dir = next.dir;
   return out;
+};
+
+/**
+ * The files mirrored from an RFD's directory, and served from its revision pages, by
+ * extension. The content type is always taken from here, never from the file.
+ */
+export const ASSET_TYPES: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  svg: 'image/svg+xml',
+};
+
+/** The content type a path is served as, or undefined if it isn't an asset. */
+export const assetType = (path: string): string | undefined => {
+  const ext = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase();
+  return ext ? ASSET_TYPES[ext] : undefined;
+};
+
+/**
+ * A relative path, normalised (`./a/../b` → `b`), or null if it isn't one that stays inside
+ * its directory: absolute paths, URLs, `..` escapes, and `%`, `\\` or control characters.
+ */
+export const normaliseRelativePath = (path: string): string | null => {
+  if (!path || path.startsWith('/') || /^[a-z][a-z0-9+.-]*:/i.test(path)) return null;
+  // oxlint-disable-next-line no-control-regex
+  if (/[%\\\u0000-\u001f\u007f]/.test(path)) return null;
+
+  const segments: string[] = [];
+  for (const segment of path.split('/')) {
+    if (segment === '' || segment === '.') continue;
+    if (segment === '..') {
+      if (segments.length === 0) return null;
+      segments.pop();
+    } else {
+      segments.push(segment);
+    }
+  }
+  return segments.length === 0 ? null : segments.join('/');
+};
+
+/**
+ * Headers for every file served from an RFD's directory. Files are untrusted: an SVG can
+ * carry scripts, which run if it's opened directly rather than through an `<img>`. The
+ * sandbox CSP stops that, and the content type comes from the extension allowlist, with
+ * sniffing off, so a file can't pass itself off as HTML.
+ */
+export const ASSET_HEADERS: Record<string, string> = {
+  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+  'X-Content-Type-Options': 'nosniff',
+  // previews are deleted when their PR closes, so even content-addressed files aren't
+  // cached for long: a deleted preview's files stop being served soon after.
+  'Cache-Control': 'public, max-age=300',
 };

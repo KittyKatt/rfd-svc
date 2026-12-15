@@ -10,10 +10,12 @@ export const rfdRevision = sqliteTable(
     rfdId: text()
       .notNull()
       .references(() => rfd.id),
-    /** Branch the revision was read from. */
-    branch: text().notNull(),
-    /** Whether `branch` was the repo's default branch, i.e. the RFD is merged. */
-    onDefaultBranch: int({ mode: 'boolean' }).notNull().default(false),
+    /**
+     * Where the revision was last seen: `main` (the default branch, i.e. published) or
+     * `pr/<number>` (a preview). A revision is published if and only if this is `main`,
+     * and once it is, a PR that contains the same document never moves it back.
+     */
+    ref: text().notNull(),
     // Nullable so a draft with a malformed title line is still stored.
     title: text(),
     state: text(),
@@ -27,16 +29,28 @@ export const rfdRevision = sqliteTable(
      * Null if preparing failed.
      */
     document: text(),
-    /** Blob sha of the RFD document. */
+    /**
+     * The revision's identity: the git blob sha of the RFD document with its includes
+     * expanded, or, if its directory has images, a hash of that and of `assets`, so a
+     * changed image is a new revision too.
+     */
     sha: text().notNull(),
+    /**
+     * The images mirrored from the RFD's directory: path within it → git blob sha, the
+     * file's key in the assets bucket. Null if there are none.
+     */
+    assets: text({ mode: 'json' }).$type<Record<string, string>>(),
+    /** The commit the revision was last seen at (see `ref`). */
     commitSha: text().notNull(),
+    /** `commitSha`'s committer date, as a UTC ISO string so it sorts as text. */
     committedAt: text(),
     createdAt: timestamps.createdAt,
   },
   table => [
-    // Same document on the same branch is the same revision: makes webhook
-    // redeliveries and commits that only touch e.g. images no-ops.
-    uniqueIndex('rfd_revision_sha_idx').on(table.rfdId, table.branch, table.sha),
+    // The same document is the same revision, wherever it's seen: a PR's preview becomes
+    // the published revision when it merges, and redeliveries are no-ops.
+    uniqueIndex('rfd_revision_sha_idx').on(table.rfdId, table.sha),
+    index('rfd_revision_ref_idx').on(table.ref),
   ],
 );
 
