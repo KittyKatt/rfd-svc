@@ -8,6 +8,8 @@ export const processor = defineWorker({
   name: 'medea-rfd-processor',
   compatibilityDate: '2026-12-08',
   entrypoint,
+  domains: [],
+  workersDev: false,
   observability: {
     enabled: true,
     logs: { enabled: true, invocationLogs: true },
