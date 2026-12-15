@@ -4,6 +4,7 @@ import * as entrypoint from '@tanstack/react-start/server-entry' with { type: 'c
 /** exported so other workers (e.g. web) can bind to it with typed RPC. */
 export const api = defineWorker({
   name: 'medea-rfd-web',
+  cache: { enabled: true, crossVersionCache: false },
   compatibilityDate: '2026-12-08',
   compatibilityFlags: ['nodejs_compat'],
   entrypoint,
