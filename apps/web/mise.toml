@@ -1,0 +1,17 @@
+[tasks.deploy]
+extends = "deploy"
+
+[tasks.build]
+extends = "build"
+
+[tasks.dev]
+extends = "dev:vite"
+
+[tasks.lint]
+extends = "lint"
+
+[tasks.fmt]
+extends = "fmt"
+
+[tasks.fmt-check]
+extends = "fmt-check"
